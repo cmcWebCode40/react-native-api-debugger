@@ -41,7 +41,7 @@ try {
     Gesture &&
     GestureDetector
   );
-} catch (error) {
+} catch {
   librariesAvailable = false;
 }
 
