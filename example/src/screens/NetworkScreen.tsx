@@ -34,6 +34,22 @@ interface User {
   };
 }
 
+interface Photo {
+  albumId: number;
+  id: number;
+  title: string;
+  url: string;
+  thumbnailUrl: string;
+}
+
+interface Comment {
+  postId: number;
+  id: number;
+  name: string;
+  email: string;
+  body: string;
+}
+
 interface ButtonComponentProps {
   title: string;
   onPress: () => void;
@@ -254,6 +270,54 @@ export const NetworkScreen: React.FC<NetworkScreenProps> = ({
     );
   };
 
+  const handleLargePhotos = async (): Promise<void> => {
+    await makeAPIRequest<Photo[]>(
+      'https://jsonplaceholder.typicode.com/photos',
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      },
+      'largePhotos',
+      (data) => `Fetched ${data.length} photos (large payload)`
+    );
+  };
+
+  const handleLargeComments = async (): Promise<void> => {
+    await makeAPIRequest<Comment[]>(
+      'https://jsonplaceholder.typicode.com/comments',
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      },
+      'largeComments',
+      (data) => `Fetched ${data.length} comments`
+    );
+  };
+
+  const handleQueryParams = async (): Promise<void> => {
+    await makeAPIRequest<Comment[]>(
+      'https://jsonplaceholder.typicode.com/comments?postId=1&_limit=20',
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      },
+      'queryParams',
+      (data) => `Fetched ${data.length} comments (with query params)`
+    );
+  };
+
+  const handleNestedObject = async (): Promise<void> => {
+    await makeAPIRequest<User>(
+      'https://jsonplaceholder.typicode.com/users/1',
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      },
+      'nestedObject',
+      (data) => `Fetched ${data.name} (nested object)`
+    );
+  };
+
   const handleIgnoredRequest = async (): Promise<void> => {
     setButtonLoading('ignoredRequest', true);
     try {
@@ -262,7 +326,7 @@ export const NetworkScreen: React.FC<NetworkScreenProps> = ({
         'Ignored Request',
         'This request should NOT appear in the network logger because "/health" is in the ignored URLs list.'
       );
-    } catch (error) {
+    } catch {
       Alert.alert('Error', 'Request failed');
     } finally {
       setButtonLoading('ignoredRequest', false);
@@ -294,6 +358,42 @@ export const NetworkScreen: React.FC<NetworkScreenProps> = ({
             buttonId="getUsers"
             color="#2196F3"
             loading={loading.getUsers}
+          />
+        </View>
+
+        <Text style={styles.sectionTitle}>
+          Large Payloads (performance test)
+        </Text>
+        <View style={styles.buttonRow}>
+          <ButtonComponent
+            title="5000 Photos"
+            onPress={handleLargePhotos}
+            buttonId="largePhotos"
+            color="#00897B"
+            loading={loading.largePhotos}
+          />
+          <ButtonComponent
+            title="500 Comments"
+            onPress={handleLargeComments}
+            buttonId="largeComments"
+            color="#3949AB"
+            loading={loading.largeComments}
+          />
+        </View>
+        <View style={styles.buttonRow}>
+          <ButtonComponent
+            title="Query Params"
+            onPress={handleQueryParams}
+            buttonId="queryParams"
+            color="#5E35B1"
+            loading={loading.queryParams}
+          />
+          <ButtonComponent
+            title="Nested Object"
+            onPress={handleNestedObject}
+            buttonId="nestedObject"
+            color="#00838F"
+            loading={loading.nestedObject}
           />
         </View>
 
@@ -369,7 +469,10 @@ export const NetworkScreen: React.FC<NetworkScreenProps> = ({
             4. Use filter chips (2xx, 4xx, 5xx, Errors) to filter logs{'\n'}
             5. Search by URL, method, or response body{'\n'}
             6. Expand requests to see headers & responses{'\n'}
-            7. Use cURL generation for debugging
+            7. Use cURL generation for debugging{'\n'}
+            8. Try "5000 Photos", then expand it - the JSON loads lazily as you
+            scroll{'\n'}
+            9. Copy the URL, base, path, or query with the URL chips
           </Text>
         </View>
 
