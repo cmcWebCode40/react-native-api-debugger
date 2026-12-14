@@ -1,12 +1,7 @@
 import type { NetworkLog } from '../types';
 
 export type StatusFilterKey =
-  | 'all'
-  | 'success'
-  | 'redirect'
-  | 'clientError'
-  | 'serverError'
-  | 'error';
+  'all' | 'success' | 'redirect' | 'clientError' | 'serverError' | 'error';
 
 export interface FilterState {
   searchTerm: string;
@@ -20,6 +15,39 @@ export const defaultFilterState: FilterState = {
   methodFilter: null,
 };
 
+/**
+ * Bodies larger than this are only matched up to this many characters. Without
+ * a cap, a multi-megabyte response body scanned on every keystroke freezes the
+ * UI. Bodies at or below the cap are matched in full, so normal searches behave
+ * exactly as before. Set to `Infinity` (see `setBodySearchCharLimit`) to always
+ * search complete bodies.
+ */
+export const DEFAULT_BODY_SEARCH_CHAR_LIMIT = 12000;
+
+let bodySearchCharLimit = DEFAULT_BODY_SEARCH_CHAR_LIMIT;
+
+/**
+ * Overrides the body-search character cap. Pass `Infinity` to always search
+ * complete bodies (at the cost of responsiveness on very large payloads).
+ */
+export const setBodySearchCharLimit = (limit: number): void => {
+  bodySearchCharLimit = limit > 0 ? limit : 0;
+};
+
+export const getBodySearchCharLimit = (): number => bodySearchCharLimit;
+
+const bodyIncludes = (
+  body: string | null | undefined,
+  term: string
+): boolean => {
+  if (!body) return false;
+  const capped =
+    Number.isFinite(bodySearchCharLimit) && body.length > bodySearchCharLimit
+      ? body.slice(0, bodySearchCharLimit)
+      : body;
+  return capped.toLowerCase().includes(term);
+};
+
 export const matchesSearchTerm = (
   log: NetworkLog,
   searchTerm: string
@@ -29,8 +57,8 @@ export const matchesSearchTerm = (
   return (
     log.url.toLowerCase().includes(lowerSearch) ||
     log.method.toLowerCase().includes(lowerSearch) ||
-    (log.response?.body?.toLowerCase().includes(lowerSearch) ?? false) ||
-    (log.body?.toLowerCase().includes(lowerSearch) ?? false)
+    bodyIncludes(log.response?.body, lowerSearch) ||
+    bodyIncludes(log.body, lowerSearch)
   );
 };
 

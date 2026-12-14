@@ -46,7 +46,7 @@ let RNShake: any = null;
 
 try {
   RNShake = require('react-native-shake').default;
-} catch (error) {
+} catch {
   RNShake = null;
 }
 
@@ -100,6 +100,7 @@ export const NetworkLoggerOverlay: React.FC<NetworkLoggerOverlayProps> = ({
   const [wsLogs, setWsLogs] = useState<WebSocketLog[]>([]);
   const [filters, setFilters] = useState<FilterState>(defaultFilterState);
   const [wsSearchTerm, setWsSearchTerm] = useState<string>('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState<string>('');
   const [showButton, setShowButton] = useState<boolean>(!enableDeviceShake);
   const [internalTheme, setInternalTheme] = useState<ThemeMode>(
     themeProp ?? 'dark'
@@ -119,6 +120,16 @@ export const NetworkLoggerOverlay: React.FC<NetworkLoggerOverlayProps> = ({
     () => createThemedStyles(themeColors),
     [themeColors]
   );
+
+  // Debounce the HTTP search term so typing does not re-filter (and scan large
+  // bodies) on every keystroke.
+  useEffect(() => {
+    const timeoutId = setTimeout(
+      () => setDebouncedSearchTerm(filters.searchTerm),
+      250
+    );
+    return () => clearTimeout(timeoutId);
+  }, [filters.searchTerm]);
 
   useEffect(() => {
     if (enabled && !__DEV__) {
@@ -216,9 +227,14 @@ export const NetworkLoggerOverlay: React.FC<NetworkLoggerOverlayProps> = ({
     setShowButton(false);
   }, []);
 
+  const effectiveFilters = useMemo(
+    () => ({ ...filters, searchTerm: debouncedSearchTerm }),
+    [filters, debouncedSearchTerm]
+  );
+
   const filteredLogs = useMemo(
-    () => filterLogs(logs, filters),
-    [logs, filters]
+    () => filterLogs(logs, effectiveFilters),
+    [logs, effectiveFilters]
   );
 
   const filteredWsLogs = useMemo(() => {
@@ -250,6 +266,7 @@ export const NetworkLoggerOverlay: React.FC<NetworkLoggerOverlayProps> = ({
 
   const clearFilters = useCallback(() => {
     setFilters(defaultFilterState);
+    setDebouncedSearchTerm('');
     setWsSearchTerm('');
   }, []);
 
@@ -446,7 +463,6 @@ export const NetworkLoggerOverlay: React.FC<NetworkLoggerOverlayProps> = ({
         <View style={themedStyles.modalContainer}>
           <StatusBar
             barStyle={theme === 'dark' ? 'light-content' : 'dark-content'}
-            backgroundColor={themeColors.surfaceContainer}
           />
           {/* Header */}
           <View style={themedStyles.header}>
@@ -682,6 +698,7 @@ export const NetworkLoggerOverlay: React.FC<NetworkLoggerOverlayProps> = ({
               maxToRenderPerBatch={10}
               windowSize={10}
               initialNumToRender={10}
+              updateCellsBatchingPeriod={50}
             />
           ) : (
             <FlatList
@@ -699,6 +716,7 @@ export const NetworkLoggerOverlay: React.FC<NetworkLoggerOverlayProps> = ({
               maxToRenderPerBatch={10}
               windowSize={10}
               initialNumToRender={10}
+              updateCellsBatchingPeriod={50}
             />
           )}
         </View>
