@@ -65,11 +65,12 @@
     "@eslint/js": "^9.22.0",
     "@evilmartians/lefthook": "^1.5.0",
     "@react-native-clipboard/clipboard": "^1.16.3",
-    "@react-native/babel-preset": "0.78.2",
-    "@react-native/eslint-config": "^0.78.0",
+    "@react-native/babel-preset": "0.88.1",
+    "@react-native/eslint-config": "^0.88.0",
+    "@react-native/jest-preset": "0.88.1",
     "@release-it/conventional-changelog": "^9.0.2",
     "@types/jest": "^29.5.5",
-    "@types/react": "^19.0.12",
+    "@types/react": "^19.3.0",
     "commitlint": "^19.6.1",
     "del-cli": "^5.1.0",
     "eslint": "^9.22.0",
@@ -77,29 +78,54 @@
     "eslint-plugin-prettier": "^5.2.3",
     "jest": "^29.7.0",
     "prettier": "^3.0.3",
-    "react": "19.0.0",
-    "react-native": "0.79.5",
-    "react-native-builder-bob": "^0.37.0",
-    "react-native-gesture-handler": "^2.24.0",
-    "react-native-reanimated": "^3.19.1",
-    "react-native-shake": "^6.7.8",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-builder-bob": "^0.44.1",
+    "react-native-gesture-handler": "^3.5.0",
+    "react-native-reanimated": "^4.7.1",
+    "react-native-shake": "^6.11.0",
+    "react-native-svg": "^15.16.1",
+    "react-native-worklets": "^0.13.1",
     "release-it": "^17.10.0",
     "typescript": "^5.8.3"
   },
   "peerDependencies": {
     "@react-native-clipboard/clipboard": "*",
     "react": "*",
-    "react-native": "*",
-    "react-native-gesture-handler": "2.24.0",
-    "react-native-reanimated": "3.19.1",
-    "react-native-shake": "*"
+    "react-native": ">=0.79.0",
+    "react-native-gesture-handler": ">=2.0.0",
+    "react-native-reanimated": ">=3.0.0",
+    "react-native-shake": "*",
+    "react-native-svg": "*",
+    "react-native-worklets": ">=0.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@react-native-clipboard/clipboard": {
+      "optional": true
+    },
+    "react-native-gesture-handler": {
+      "optional": true
+    },
+    "react-native-reanimated": {
+      "optional": true
+    },
+    "react-native-shake": {
+      "optional": true
+    },
+    "react-native-svg": {
+      "optional": true
+    },
+    "react-native-worklets": {
+      "optional": true
+    }
   },
   "workspaces": [
     "example"
   ],
   "packageManager": "yarn@3.6.1",
   "jest": {
-    "preset": "react-native",
+    "preset": "@react-native/jest-preset",
+    "passWithNoTests": true,
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",
       "<rootDir>/lib/"
