@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, memo } from 'react';
 import {
   FlatList,
   Text,
@@ -31,7 +31,7 @@ interface WebSocketLogItemProps {
 
 type MessageFilter = 'all' | 'sent' | 'received';
 
-const WebSocketLogItem: React.FC<WebSocketLogItemProps> = ({
+const WebSocketLogItemComponent: React.FC<WebSocketLogItemProps> = ({
   log,
   useCopyToClipboard,
   theme = 'dark',
@@ -50,6 +50,10 @@ const WebSocketLogItem: React.FC<WebSocketLogItemProps> = ({
     () => createThemedStyles(themeColors),
     [themeColors]
   );
+
+  // Serializing an entire connection (which can carry hundreds of messages) is
+  // costly, so it is only produced while the row is expanded.
+  const logJson = expanded ? JSON.stringify(log, null, 2) : '';
 
   const stateColor = getWebSocketStateColor(log.state);
   const isActive = log.state === 'open' || log.state === 'connecting';
@@ -337,7 +341,7 @@ const WebSocketLogItem: React.FC<WebSocketLogItemProps> = ({
             >
               <CopyItem
                 useCopyToClipboard={useCopyToClipboard}
-                textToCopy={JSON.stringify(log, null, 2)}
+                textToCopy={logJson}
               />
             </TouchableOpacity>
             {onDelete && (
@@ -668,6 +672,9 @@ const staticStyles = {
     zIndex: 10,
   } as ViewStyle,
 };
+
+const WebSocketLogItem = memo(WebSocketLogItemComponent);
+WebSocketLogItem.displayName = 'WebSocketLogItem';
 
 export default WebSocketLogItem;
 export type { WebSocketLogItemProps };
