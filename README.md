@@ -13,6 +13,7 @@ A comprehensive network debugging tool for React Native applications. Monitor, i
 ### HTTP Debugging
 - **Network Interception** - Automatically captures all `fetch()` and `XMLHttpRequest` calls
 - **Request Details** - View headers, body, response, timing, and status codes
+- **Copy URL Parts** - Copy the full endpoint URL, or just the base URL, resource path, or query parameters
 - **cURL Export** - Copy requests as cURL commands
 - **Advanced Filtering** - Filter by status code (2xx, 3xx, 4xx, 5xx), search by URL/method/body
 - **Export Logs** - Export to HAR, Postman Collection, or JSON formats
@@ -56,13 +57,15 @@ Install only what you need:
 | `react-native-svg` (Recommended) | SVG icons (falls back to text icons) |
 | `react-native-gesture-handler` | Draggable floating button |
 | `react-native-reanimated` | Smooth drag animations |
+| `react-native-worklets` | Required by `react-native-reanimated` 4.x |
 | `react-native-shake` | Device shake detection |
 | `@react-native-clipboard/clipboard` | Copy to clipboard |
 
+> **All peer dependencies are optional.** The core debugger works with none of them installed and degrades gracefully: text icons instead of SVG, a static button instead of a draggable one, and a "copy not enabled" state instead of clipboard access. Install only the features you want.
 
 ```bash
-# For draggable button
-npm install react-native-gesture-handler react-native-reanimated
+# For draggable button (Reanimated 4 also needs react-native-worklets)
+npm install react-native-gesture-handler react-native-reanimated react-native-worklets
 
 # For device shake
 npm install react-native-shake
@@ -74,7 +77,7 @@ npm install @react-native-clipboard/clipboard
 npm install react-native-svg
 ```
 
-> For Expo SDK ≤ 53, use `react-native-reanimated` version 3.x.x
+> **Reanimated 4.x** (used by Expo SDK 54+ / React Native 0.86+) also requires `react-native-worklets`. On Expo SDK 54+ the Worklets Babel plugin is added automatically by `babel-preset-expo` - do not add it manually. For Expo SDK ≤ 53, use `react-native-reanimated` version 3.x.x.
 
 ---
 
@@ -146,7 +149,7 @@ export default function App() {
 
 ### 3. With Draggable Button
 
-Requires `react-native-gesture-handler` and `react-native-reanimated`.
+Requires `react-native-gesture-handler` and `react-native-reanimated` (plus `react-native-worklets` when using Reanimated 4).
 
 ```tsx
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -339,6 +342,48 @@ const curlCommand = generateCurl(log);
 // curl -X POST 'https://api.example.com/users' -H 'Content-Type: application/json' -d '{"name":"John"}'
 ```
 
+### Copying the Endpoint URL
+
+Inside a request's expanded detail you can copy just the URL - or any of its parts - without copying the whole response. The helper utilities are also exported:
+
+```tsx
+import { getBaseUrl, getEndpointPath, getQueryString, getUrlParts } from 'react-native-api-debugger';
+
+const log = networkLogger.getLogs()[0];
+
+getBaseUrl(log.url);      // 'https://api.example.com'
+getEndpointPath(log.url); // '/v1/users'
+getQueryString(log.url);  // '?page=2&limit=20'
+
+// Or all at once:
+const { baseUrl, endpointPath, query, fullUrl } = getUrlParts(log.url);
+```
+
+### Large Responses & Performance
+
+Request and response bodies are rendered with a virtualized JSON viewer. Large arrays mount only a window of items at a time and load more as you scroll (with a "Load all" option in the list footer), so multi-megabyte payloads stay responsive without hiding any data - every item remains reachable. You can tune the behaviour:
+
+```tsx
+import { JsonViewer } from 'react-native-api-debugger';
+
+<JsonViewer
+  data={log.response?.body}
+  maxInitialDepth={3}
+  virtualizeThreshold={100}   // arrays longer than this are virtualized
+  virtualizedHeight={360}     // height of the virtualized viewport (px)
+  virtualizedBatchSize={50}   // rows rendered per batch while scrolling
+/>
+```
+
+HTTP search is debounced (250ms). Bodies up to 12 KB are searched in full; larger bodies are capped for responsiveness. Change or remove the cap with `setBodySearchCharLimit`:
+
+```tsx
+import { setBodySearchCharLimit, getBodySearchCharLimit } from 'react-native-api-debugger';
+
+setBodySearchCharLimit(Infinity); // always search complete bodies
+getBodySearchCharLimit();         // current limit (default 12000)
+```
+
 ### WebSocket Logger Methods
 
 ```tsx
@@ -475,9 +520,9 @@ interface WebSocketMessage {
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `maxConnections` | `number` | `100` | Maximum connections to store |
+| `maxConnections` | `number` | `50` | Maximum connections to store |
 | `captureMessages` | `boolean` | `true` | Log individual messages |
-| `maxMessagesPerConnection` | `number` | `100` | Max messages per connection |
+| `maxMessagesPerConnection` | `number` | `500` | Max messages per connection |
 | `ignoredUrls` | `string[]` | `[]` | URL patterns to ignore |
 
 ---
@@ -577,16 +622,32 @@ These errors include code examples to help you fix the issue quickly.
 
 ### Development
 
+Requires Node 22.13+ or 24.3+ (React Native 0.88).
+
 ```bash
 git clone https://github.com/cmcWebCode40/react-native-api-debugger.git
 cd react-native-api-debugger
 yarn install
 
-# Run example app
+# Run the example app (generates native projects on first run)
 cd example
-yarn install
-yarn ios  # or yarn android
+npx expo prebuild --clean
+yarn ios       # or: yarn android
 ```
+
+### Sample APIs for testing
+
+The example app ships with ready-made requests that exercise the debugger, including a **Large Payloads** section:
+
+| Button | Endpoint | Exercises |
+|--------|----------|-----------|
+| 5000 Photos | `https://jsonplaceholder.typicode.com/photos` | Virtualized JSON viewer + infinite scroll |
+| 500 Comments | `https://jsonplaceholder.typicode.com/comments` | Large array rendering and search |
+| Query Params | `https://jsonplaceholder.typicode.com/comments?postId=1&_limit=20` | URL copy (`BASE` / `PATH` / `QUERY`) |
+| Test 404 / Test 500 | `https://jsonplaceholder.typicode.com/posts/999999`, `https://httpstat.us/500` | Error handling + status filters |
+| Slow Request | `https://httpstat.us/200?sleep=3000` | Slow-request detection |
+
+Tap the floating debugger button after making a request, expand a row, and confirm the response body scrolls smoothly without freezing.
 
 ---
 
