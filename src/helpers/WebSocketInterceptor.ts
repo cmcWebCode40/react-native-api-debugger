@@ -14,6 +14,7 @@ class WebSocketLogger {
   private connectionMap: Map<WebSocket, WebSocketLog> = new Map();
   private originalWebSocket: typeof WebSocket | null = null;
   private isInterceptorSetup: boolean = false;
+  private notificationScheduled: boolean = false;
 
   constructor(config?: Partial<WebSocketLoggerConfig>) {
     this.logs = [];
@@ -319,19 +320,37 @@ class WebSocketLogger {
       this.logs = this.logs.slice(0, this.config.maxConnections);
     }
 
-    this.notifyListeners();
+    this.scheduleNotify();
   }
 
   private updateLog(log: WebSocketLog): void {
     const index = this.logs.findIndex((l) => l.id === log.id);
     if (index !== -1) {
       this.logs[index] = { ...log };
-      this.notifyListeners();
+      this.scheduleNotify();
     }
   }
 
-  private notifyListeners(): void {
-    this.listeners.forEach((listener) => listener([...this.logs]));
+  private emit(): void {
+    const snapshot = [...this.logs];
+    this.listeners.forEach((listener) => listener(snapshot));
+  }
+
+  // High-frequency socket events are coalesced into one notification per tick so
+  // the debugger UI re-renders once per batch instead of once per message.
+  private scheduleNotify(): void {
+    if (this.notificationScheduled) return;
+    this.notificationScheduled = true;
+    setTimeout(() => {
+      this.notificationScheduled = false;
+      this.emit();
+    }, 0);
+  }
+
+  private notifyNow(): void {
+    // An explicit change wins over any queued flush; the timer re-emits the
+    // same final state, so no update is lost.
+    this.emit();
   }
 
   public subscribe(listener: WebSocketLogListener): () => void {
@@ -345,12 +364,12 @@ class WebSocketLogger {
 
   public clearLogs(): void {
     this.logs = [];
-    this.notifyListeners();
+    this.notifyNow();
   }
 
   public deleteLog(logId: number): void {
     this.logs = this.logs.filter((log) => log.id !== logId);
-    this.notifyListeners();
+    this.notifyNow();
   }
 
   public closeConnection(logId: number): void {

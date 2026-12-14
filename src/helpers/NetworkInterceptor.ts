@@ -19,6 +19,7 @@ class NetworkLogger {
   private isEnabled: boolean = true;
   private config: NetworkLoggerConfig = { ...DEFAULT_CONFIG };
   private isInterceptorSetup: boolean = false;
+  private notificationScheduled: boolean = false;
 
   constructor(config?: Partial<NetworkLoggerConfig>) {
     this.logs = [];
@@ -95,7 +96,7 @@ class NetworkLogger {
 
         try {
           responseBody = await responseClone.text();
-        } catch (e) {
+        } catch {
           responseBody = 'Unable to read response body';
         }
 
@@ -264,7 +265,7 @@ class NetworkLogger {
       } else {
         return String(body);
       }
-    } catch (error) {
+    } catch {
       return '[Unable to stringify body]';
     }
   }
@@ -300,11 +301,38 @@ class NetworkLogger {
       this.logs = this.logs.slice(0, this.config.maxLogs);
     }
 
-    this.listeners.forEach((listener: LogListener) => listener([...this.logs]));
+    // Bursts of requests (e.g. a screen firing many calls at once) are coalesced
+    // into a single notification so subscribers re-render once, not per request.
+    this.scheduleNotify();
+  }
+
+  private emit(): void {
+    const snapshot = [...this.logs];
+    this.listeners.forEach((listener: LogListener) => listener(snapshot));
+  }
+
+  private scheduleNotify(): void {
+    if (this.notificationScheduled) return;
+    this.notificationScheduled = true;
+    // Released on a macrotask so subscribers cannot schedule work during a
+    // render, but before the next network callback fires.
+    setTimeout(() => {
+      this.notificationScheduled = false;
+      this.emit();
+    }, 0);
+  }
+
+  private notifyNow(): void {
+    // An explicit change (clear/delete) wins over any queued flush: the timer
+    // will re-emit the same final state, so there is no lost update.
+    this.emit();
   }
 
   public subscribe(listener: LogListener): () => void {
     this.listeners.push(listener);
+    // Immediately call with current logs so a late subscriber is not blank
+    // until the next request arrives.
+    listener([...this.logs]);
     return (): void => {
       this.listeners = this.listeners.filter(
         (l: LogListener) => l !== listener
@@ -314,12 +342,12 @@ class NetworkLogger {
 
   public clearLogs(): void {
     this.logs = [];
-    this.listeners.forEach((listener: LogListener) => listener([]));
+    this.notifyNow();
   }
 
   public deleteLog(logId: number): void {
     this.logs = this.logs.filter((log) => log.id !== logId);
-    this.listeners.forEach((listener: LogListener) => listener([...this.logs]));
+    this.notifyNow();
   }
 
   public enable(): void {
