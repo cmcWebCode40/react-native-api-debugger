@@ -63,3 +63,52 @@ export const extractPath = (url: string): string => {
     return url;
   }
 };
+
+export interface UrlParts {
+  /** Scheme + host, e.g. `https://api.example.com` (no path, no query). */
+  baseUrl: string;
+  /** Resource path only, e.g. `/v1/users` (no query). */
+  endpointPath: string;
+  /** Query string including the leading `?`, or an empty string. */
+  query: string;
+  /** The complete URL: base + endpoint + query. */
+  fullUrl: string;
+}
+
+/** Returns just the origin (`scheme://host`) of a URL. */
+export const getBaseUrl = (url: string): string => {
+  try {
+    const urlObj = new URL(url);
+    return `${urlObj.protocol}//${urlObj.host}`;
+  } catch {
+    return url;
+  }
+};
+
+/** Returns just the resource path of a URL (no query string). */
+export const getEndpointPath = (url: string): string => {
+  try {
+    const urlObj = new URL(url);
+    return urlObj.pathname;
+  } catch {
+    return url;
+  }
+};
+
+/** Returns the query string of a URL including the leading `?`, or `''`. */
+export const getQueryString = (url: string): string => {
+  try {
+    const urlObj = new URL(url);
+    return urlObj.search;
+  } catch {
+    return '';
+  }
+};
+
+/** Splits a URL into its base, endpoint path, query and full forms. */
+export const getUrlParts = (url: string): UrlParts => ({
+  baseUrl: getBaseUrl(url),
+  endpointPath: getEndpointPath(url),
+  query: getQueryString(url),
+  fullUrl: url,
+});
