@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, memo } from 'react';
 import {
   ScrollView,
   Text,
@@ -22,7 +22,7 @@ import {
 import { CopyItem } from '../../components/common';
 import { JsonViewer } from '../../components/common';
 import { SvgIcon } from '../../icons';
-import { formatTimestamp } from '../../utils/formatters';
+import { formatTimestamp, getUrlParts } from '../../utils/formatters';
 import { generateCurl } from '../../utils/curl';
 import {
   replayRequest,
@@ -43,7 +43,7 @@ interface NetworkLogItemProps {
   isAlternate?: boolean;
 }
 
-const NetworkLogItem: React.FC<NetworkLogItemProps> = ({
+const NetworkLogItemComponent: React.FC<NetworkLogItemProps> = ({
   log,
   useCopyToClipboard,
   showResponseHeader = false,
@@ -61,9 +61,16 @@ const NetworkLogItem: React.FC<NetworkLogItemProps> = ({
     [themeColors]
   );
 
-  const sensitiveDataInfo = useMemo(() => detectSensitiveData(log), [log]);
-  const canReplay = useMemo(() => canReplayRequest(log), [log]);
-  const replayWarnings = useMemo(() => getReplayWarnings(log), [log]);
+  // These helpers scan the (potentially large) request/response bodies and are
+  // only needed once a row is expanded. Computing them lazily keeps mounting and
+  // scrolling the log list smooth, even with hundreds of rows.
+  const sensitiveDataInfo = expanded ? detectSensitiveData(log) : null;
+  const canReplay = expanded ? canReplayRequest(log) : true;
+
+  // Serializing the whole log on every render is costly for large payloads, so
+  // it is produced on demand only while the row is open.
+  const requestJson = expanded ? exportSingleRequestAsJSON(log) : '';
+  const urlParts = useMemo(() => getUrlParts(log.url), [log.url]);
 
   const statusColor = getStatusColor(log.response?.status);
   const methodColor = getMethodColor(log.method);
@@ -72,10 +79,11 @@ const NetworkLogItem: React.FC<NetworkLogItemProps> = ({
   const isPending = !log.response && !log.error;
 
   const handleReplay = useCallback(async () => {
-    if (replayWarnings.length > 0) {
+    const warnings = getReplayWarnings(log);
+    if (warnings.length > 0) {
       Alert.alert(
         'Replay Request',
-        `Warning:\n${replayWarnings.join('\n')}\n\nDo you want to continue?`,
+        `Warning:\n${warnings.join('\n')}\n\nDo you want to continue?`,
         [
           { text: 'Cancel', style: 'cancel' },
           {
@@ -115,7 +123,7 @@ const NetworkLogItem: React.FC<NetworkLogItemProps> = ({
         setIsReplaying(false);
       }
     }
-  }, [log, replayWarnings]);
+  }, [log]);
 
   const handleShare = useCallback(async () => {
     try {
@@ -192,6 +200,17 @@ const NetworkLogItem: React.FC<NetworkLogItemProps> = ({
   const rowBackgroundColor = isAlternate
     ? themeColors.surfaceContainerLow
     : themeColors.surface;
+
+  const renderCopyChip = (label: string, value: string): React.ReactElement => (
+    <View style={themedStyles.urlCopyChip}>
+      <CopyItem
+        useCopyToClipboard={useCopyToClipboard}
+        textToCopy={value}
+        size={12}
+      />
+      <Text style={themedStyles.urlCopyChipText}>{label}</Text>
+    </View>
+  );
 
   return (
     <View
@@ -275,6 +294,19 @@ const NetworkLogItem: React.FC<NetworkLogItemProps> = ({
             <Text style={themedStyles.fullUrl} numberOfLines={3}>
               {log.url}
             </Text>
+
+            {/* Copy URL parts (base + endpoint + query). Only rendered when
+                clipboard support is enabled, so the optional dependency stays
+                optional and the view is not cluttered with disabled controls. */}
+            {useCopyToClipboard && (
+              <View style={themedStyles.urlCopyRow}>
+                {renderCopyChip('URL', urlParts.fullUrl)}
+                {renderCopyChip('BASE', urlParts.baseUrl)}
+                {renderCopyChip('PATH', urlParts.endpointPath)}
+                {urlParts.query !== '' &&
+                  renderCopyChip('QUERY', urlParts.query)}
+              </View>
+            )}
           </View>
 
           {/* Action Buttons */}
@@ -312,7 +344,7 @@ const NetworkLogItem: React.FC<NetworkLogItemProps> = ({
               <CopyItem
                 size={8}
                 useCopyToClipboard={useCopyToClipboard}
-                textToCopy={exportSingleRequestAsJSON(log)}
+                textToCopy={requestJson}
               />
             </TouchableOpacity>
             {onDelete && (
@@ -326,7 +358,7 @@ const NetworkLogItem: React.FC<NetworkLogItemProps> = ({
             )}
           </View>
 
-          {sensitiveDataInfo.warnings.length > 0 && (
+          {sensitiveDataInfo && sensitiveDataInfo.warnings.length > 0 && (
             <View style={staticStyles.warningBanner}>
               <SvgIcon name="alertCircle" size={14} color={colors.warning} />
               <Text style={staticStyles.warningText}>
@@ -644,6 +676,29 @@ const createThemedStyles = (themeColors: ThemeColors) => ({
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     lineHeight: 18,
   } as TextStyle,
+  urlCopyRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+  } as ViewStyle,
+  urlCopyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: themeColors.border,
+    backgroundColor: themeColors.surfaceContainer,
+  } as ViewStyle,
+  urlCopyChipText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    color: themeColors.textMuted,
+  } as TextStyle,
   statusTextLabel: {
     fontSize: 13,
     color: themeColors.textMuted,
@@ -786,6 +841,9 @@ const staticStyles = {
     lineHeight: 16,
   } as TextStyle,
 };
+
+const NetworkLogItem = memo(NetworkLogItemComponent);
+NetworkLogItem.displayName = 'NetworkLogItem';
 
 export default NetworkLogItem;
 export type { NetworkLogItemProps };
